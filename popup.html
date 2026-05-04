@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Planejador Visual de Turnos</title>
+    <link rel="stylesheet" href="popup.css?v=20260504-16">
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <h1>Planejador de Turnos</h1>
+          <p id="summary">0 funcionario(s), 0h planejadas</p>
+        </div>
+        <div class="top-actions">
+          <button id="openEmployeeModalBtn" class="primary" type="button" title="Cadastrar funcionario">Novo funcionario</button>
+          <button id="openCategoryModalBtn" type="button" title="Gerenciar categorias">Categorias</button>
+          <button id="openSettingsBtn" type="button" title="Configuracoes da empresa">Configuracoes</button>
+          <button id="exportBtn" type="button" title="Exportar escala">Exportar</button>
+          <button id="clearBtn" class="ghost danger" type="button" title="Limpar escala">Limpar</button>
+        </div>
+      </header>
+
+      <datalist id="categoryOptions"></datalist>
+
+      <section class="toolbar" aria-label="Ferramentas">
+        <div class="segmented" role="group" aria-label="Intervalo dos blocos">
+          <button class="stepBtn active" data-step="15" type="button">15m</button>
+          <button class="stepBtn" data-step="30" type="button">30m</button>
+          <button class="stepBtn" data-step="60" type="button">60m</button>
+        </div>
+        <label class="shift-setting">
+          <span>Jornada</span>
+          <input id="shiftDurationInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
+        </label>
+        <label class="critical">
+          <span>Funcionamento</span>
+          <input id="criticalStart" type="time" value="08:00">
+          <input id="criticalEnd" type="time" value="18:00">
+        </label>
+      </section>
+
+      <section class="stats" aria-label="Resumo">
+        <div>
+          <strong id="coverageNow">0</strong>
+          <span>pico por categoria</span>
+        </div>
+        <div>
+          <strong id="gapCount">0</strong>
+          <span>lacuna(s) por categoria</span>
+        </div>
+        <div>
+          <strong id="totalHours">0h</strong>
+          <span>jornada total</span>
+        </div>
+      </section>
+
+      <section class="planner" aria-label="Linha do tempo de turnos">
+        <div class="time-head">
+          <div class="people-head">Equipe</div>
+          <div id="hourScale" class="hour-scale"></div>
+        </div>
+        <div id="rows" class="rows"></div>
+      </section>
+    </main>
+
+    <dialog id="employeeDialog" class="employee-dialog">
+      <form id="employeeForm" method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2 id="employeeDialogTitle">Novo funcionario</h2>
+            <p>Cadastre os dados da pessoa e a jornada inicial da escala.</p>
+          </div>
+          <button id="closeEmployeeDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <section class="form-grid" aria-label="Dados do funcionario">
+          <label class="span-2">
+            <span>Nome completo</span>
+            <input id="nameInput" type="text" placeholder="Funcionario" autocomplete="name">
+          </label>
+          <label>
+            <span>Categoria</span>
+            <input id="categoryInput" type="text" list="categoryOptions" placeholder="Recepcao">
+          </label>
+          <label>
+            <span>Cor</span>
+            <input id="colorInput" type="color" value="#2563eb">
+          </label>
+          <label>
+            <span>Telefone</span>
+            <input id="phoneInput" type="tel" placeholder="(00) 00000-0000" autocomplete="tel">
+          </label>
+          <label>
+            <span>E-mail</span>
+            <input id="emailInput" type="email" placeholder="nome@empresa.com" autocomplete="email">
+          </label>
+          <label>
+            <span>Matricula</span>
+            <input id="employeeCodeInput" type="text" placeholder="ID interno">
+          </label>
+          <label>
+            <span>Jornada inicial</span>
+            <input id="initialDurationInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
+          </label>
+          <label class="span-2">
+            <span>Observacoes</span>
+            <textarea id="notesInput" rows="3" placeholder="Preferencias, restricoes ou detalhes importantes"></textarea>
+          </label>
+        </section>
+
+        <footer class="dialog-actions">
+          <button id="cancelEmployeeBtn" class="ghost" type="button">Cancelar</button>
+          <button id="saveEmployeeBtn" class="primary" type="submit">Salvar funcionario</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="categoryDialog" class="category-dialog">
+      <form id="categoryForm" method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2>Categorias</h2>
+            <p>Cadastre cargos ou grupos de cobertura que nao se substituem.</p>
+          </div>
+          <button id="closeCategoryDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <section class="category-form" aria-label="Cadastro de categorias">
+          <label>
+            <span>Nova categoria</span>
+            <input id="newCategoryInput" type="text" placeholder="Ex.: Professores">
+          </label>
+          <button id="addCategoryBtn" class="primary" type="submit">Criar categoria</button>
+        </section>
+
+        <section class="category-list" aria-label="Categorias cadastradas">
+          <div id="categoryChips" class="category-chips"></div>
+        </section>
+
+        <footer class="dialog-actions">
+          <button id="cancelCategoryBtn" class="ghost" type="button">Fechar</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <form id="settingsForm" method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2>Configuracoes</h2>
+            <p>Ajustes gerais da empresa usados na montagem da escala.</p>
+          </div>
+          <button id="closeSettingsDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <section class="form-grid" aria-label="Configuracoes da empresa">
+          <label class="span-2">
+            <span>Nome da empresa</span>
+            <input id="companyNameInput" type="text" placeholder="Minha empresa">
+          </label>
+          <label>
+            <span>Abre as</span>
+            <input id="businessStartInput" type="time" value="08:00">
+          </label>
+          <label>
+            <span>Fecha as</span>
+            <input id="businessEndInput" type="time" value="18:00">
+          </label>
+          <label>
+            <span>Jornada padrao</span>
+            <input id="defaultDurationInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
+          </label>
+          <label>
+            <span>Cobertura minima</span>
+            <input id="minCoverageInput" type="number" min="1" max="20" step="1" value="1" inputmode="numeric">
+          </label>
+          <label class="span-2">
+            <span>Particularidades</span>
+            <textarea id="companyNotesInput" rows="3" placeholder="Regras de almoco, troca de turno, restricoes ou observacoes operacionais"></textarea>
+          </label>
+        </section>
+
+        <footer class="dialog-actions">
+          <button id="cancelSettingsBtn" class="ghost" type="button">Cancelar</button>
+          <button id="saveSettingsBtn" class="primary" type="submit">Salvar configuracoes</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <template id="employeeTemplate">
+      <article class="employee-row">
+        <aside class="employee-meta">
+          <div class="person-color"></div>
+          <div class="person-text">
+            <strong></strong>
+            <span></span>
+          </div>
+          <button class="mini edit-person" type="button" title="Editar linha">Editar</button>
+          <button class="mini add-shift" type="button" title="Adicionar turno">+</button>
+          <button class="mini remove-person" type="button" title="Remover funcionario">x</button>
+        </aside>
+        <div class="timeline"></div>
+      </article>
+    </template>
+
+    <script src="popup.js?v=20260504-16"></script>
+  </body>
+</html>

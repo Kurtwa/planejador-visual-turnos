@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Planejador Visual de Turnos",
+  "version": "1.0.0",
+  "description": "Planejador visual de escalas com linha do tempo de 24 horas e blocos ajustaveis.",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "Planejador de turnos",
+    "default_popup": "popup.html"
+  }
+}
