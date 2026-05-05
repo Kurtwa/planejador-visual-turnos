@@ -15,6 +15,8 @@ const totalHours = document.getElementById("totalHours");
 const coverageNow = document.getElementById("coverageNow");
 const gapCount = document.getElementById("gapCount");
 const openEmployeeModalBtn = document.getElementById("openEmployeeModalBtn");
+const openShiftModalBtn = document.getElementById("openShiftModalBtn");
+const openDashboardBtn = document.getElementById("openDashboardBtn");
 const openCategoryModalBtn = document.getElementById("openCategoryModalBtn");
 const openSettingsBtn = document.getElementById("openSettingsBtn");
 const employeeDialog = document.getElementById("employeeDialog");
@@ -32,13 +34,11 @@ const colorInput = document.getElementById("colorInput");
 const phoneInput = document.getElementById("phoneInput");
 const emailInput = document.getElementById("emailInput");
 const employeeCodeInput = document.getElementById("employeeCodeInput");
-const initialDurationInput = document.getElementById("initialDurationInput");
 const notesInput = document.getElementById("notesInput");
 const saveEmployeeBtn = document.getElementById("saveEmployeeBtn");
 const exportBtn = document.getElementById("exportBtn");
 const clearBtn = document.getElementById("clearBtn");
 const stepButtons = [...document.querySelectorAll(".stepBtn")];
-const shiftDurationInput = document.getElementById("shiftDurationInput");
 const criticalStart = document.getElementById("criticalStart");
 const criticalEnd = document.getElementById("criticalEnd");
 const settingsDialog = document.getElementById("settingsDialog");
@@ -55,6 +55,36 @@ const categoryDialog = document.getElementById("categoryDialog");
 const categoryForm = document.getElementById("categoryForm");
 const closeCategoryDialogBtn = document.getElementById("closeCategoryDialogBtn");
 const cancelCategoryBtn = document.getElementById("cancelCategoryBtn");
+const shiftDialog = document.getElementById("shiftDialog");
+const shiftForm = document.getElementById("shiftForm");
+const shiftDialogTitle = document.getElementById("shiftDialogTitle");
+const closeShiftDialogBtn = document.getElementById("closeShiftDialogBtn");
+const cancelShiftBtn = document.getElementById("cancelShiftBtn");
+const shiftEmployeeInput = document.getElementById("shiftEmployeeInput");
+const shiftStartInput = document.getElementById("shiftStartInput");
+const shiftHoursInput = document.getElementById("shiftHoursInput");
+const shiftHasBreakInput = document.getElementById("shiftHasBreakInput");
+const breakStartInput = document.getElementById("breakStartInput");
+const breakDurationInput = document.getElementById("breakDurationInput");
+const dashboardDialog = document.getElementById("dashboardDialog");
+const closeDashboardDialogBtn = document.getElementById("closeDashboardDialogBtn");
+const cancelDashboardBtn = document.getElementById("cancelDashboardBtn");
+const dashboardRoleFilter = document.getElementById("dashboardRoleFilter");
+const dashboardEmployeeFilter = document.getElementById("dashboardEmployeeFilter");
+const dashboardCards = document.getElementById("dashboardCards");
+const dashboardRoleBars = document.getElementById("dashboardRoleBars");
+const dashboardEmployeeBars = document.getElementById("dashboardEmployeeBars");
+const dashboardInsights = document.getElementById("dashboardInsights");
+const deleteEmployeeDialog = document.getElementById("deleteEmployeeDialog");
+const deleteEmployeeMessage = document.getElementById("deleteEmployeeMessage");
+const closeDeleteEmployeeDialogBtn = document.getElementById("closeDeleteEmployeeDialogBtn");
+const cancelDeleteEmployeeBtn = document.getElementById("cancelDeleteEmployeeBtn");
+const confirmDeleteEmployeeBtn = document.getElementById("confirmDeleteEmployeeBtn");
+const deleteShiftDialog = document.getElementById("deleteShiftDialog");
+const deleteShiftMessage = document.getElementById("deleteShiftMessage");
+const closeDeleteShiftDialogBtn = document.getElementById("closeDeleteShiftDialogBtn");
+const cancelDeleteShiftBtn = document.getElementById("cancelDeleteShiftBtn");
+const confirmDeleteShiftBtn = document.getElementById("confirmDeleteShiftBtn");
 
 const DEFAULT_SETTINGS = {
   companyName: "",
@@ -78,6 +108,9 @@ let planner = {
 
 let dragState = null;
 let editingEmployeeId = null;
+let editingShift = null;
+let pendingDeleteEmployeeId = null;
+let pendingDeleteShift = null;
 
 function uid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -143,11 +176,11 @@ function settingsDurationMinutes() {
 }
 
 function durationInputToMinutes() {
-  return parseDurationInput(shiftDurationInput, settingsDurationMinutes());
+  return settingsDurationMinutes();
 }
 
-function initialDurationToMinutes() {
-  return parseDurationInput(initialDurationInput, settingsDurationMinutes());
+function shiftNeedsBreak(duration) {
+  return duration >= 6 * 60;
 }
 
 function durationMinutesToHours(minutes) {
@@ -173,8 +206,16 @@ function makeShift(start = DEFAULT_SHIFT_START, duration = durationInputToMinute
     end: Math.min(range.end, safeStart + duration),
     breaks: []
   };
-  shift.breaks = shift.end - shift.start >= 6 * 60 ? [makeDefaultBreak(shift)] : [];
+  shift.breaks = shiftNeedsBreak(shift.end - shift.start) ? [makeDefaultBreak(shift)] : [];
   return shift;
+}
+
+function makeBreak(start, duration) {
+  return {
+    id: uid(),
+    start,
+    end: start + duration
+  };
 }
 
 function timelineRange() {
@@ -260,7 +301,7 @@ function breakMinutes(shift) {
 }
 
 function personCategory(person) {
-  return String(person.category || person.role || "Sem categoria").trim() || "Sem categoria";
+  return String(person.category || person.role || "Sem cargo").trim() || "Sem cargo";
 }
 
 function cleanCategoryName(value) {
@@ -290,6 +331,7 @@ function normalizeSettings(settings = {}) {
 function normalizeShift(shift, step, range = timelineRange()) {
   const rawStart = Number(shift.start);
   const rawEnd = Number(shift.end);
+  const hasBreakList = Array.isArray(shift.breaks);
   const start = Math.max(range.start, Math.min(range.end - step, Number.isFinite(rawStart) ? rawStart : range.start));
   const fallbackEnd = start + DEFAULT_SHIFT_DURATION;
   const end = Math.max(start + step, Math.min(range.end, Number.isFinite(rawEnd) ? rawEnd : fallbackEnd));
@@ -298,7 +340,7 @@ function normalizeShift(shift, step, range = timelineRange()) {
     id: shift.id || uid(),
     start,
     end,
-    breaks: Array.isArray(shift.breaks) ? shift.breaks.map((breakItem) => ({
+    breaks: hasBreakList ? shift.breaks.map((breakItem) => ({
       ...breakItem,
       id: breakItem.id || uid(),
       start: Number(breakItem.start),
@@ -306,7 +348,7 @@ function normalizeShift(shift, step, range = timelineRange()) {
     })) : []
   };
   normalized.breaks.forEach((breakItem) => clampBreak(normalized, breakItem));
-  if (!normalized.breaks.length && normalized.end - normalized.start >= 6 * 60) {
+  if (!hasBreakList && !normalized.breaks.length && shiftNeedsBreak(normalized.end - normalized.start)) {
     normalized.breaks.push(makeDefaultBreak(normalized));
   }
   return normalized;
@@ -326,9 +368,9 @@ function normalizePlanner(value) {
     email: person.email || "",
     code: person.code || "",
     notes: person.notes || "",
-    shifts: Array.isArray(person.shifts) && person.shifts.length
+    shifts: Array.isArray(person.shifts)
       ? person.shifts.map((shift) => normalizeShift(shift, next.step, range))
-      : [normalizeShift({ start: range.start, end: range.start + DEFAULT_SHIFT_DURATION }, next.step, range)]
+      : []
   }));
   next.categories = [...new Set([
     ...categories.map(cleanCategoryName).filter(Boolean),
@@ -421,9 +463,37 @@ function renderRows() {
       ].filter(Boolean).join("\n");
       timeline.dataset.employeeId = person.id;
 
-      row.querySelector(".edit-person").addEventListener("click", () => editEmployee(person.id));
-      row.querySelector(".add-shift").addEventListener("click", () => addShift(person.id));
-      row.querySelector(".remove-person").addEventListener("click", () => removeEmployee(person.id));
+      const rowMenu = row.querySelector(".row-menu");
+      const rowMenuToggle = row.querySelector(".row-menu-toggle");
+      const closeRowMenu = () => rowMenu.classList.remove("open");
+
+      rowMenuToggle.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeRowMenus(rowMenu);
+        rowMenu.classList.toggle("open");
+      });
+      row.querySelector(".edit-person").addEventListener("click", () => {
+        closeRowMenu();
+        editEmployee(person.id);
+      });
+      row.querySelector(".move-person-up").disabled = !canMoveEmployee(person.id, -1);
+      row.querySelector(".move-person-down").disabled = !canMoveEmployee(person.id, 1);
+      row.querySelector(".move-person-up").addEventListener("click", () => {
+        closeRowMenu();
+        moveEmployee(person.id, -1);
+      });
+      row.querySelector(".move-person-down").addEventListener("click", () => {
+        closeRowMenu();
+        moveEmployee(person.id, 1);
+      });
+      row.querySelector(".add-shift").addEventListener("click", () => {
+        closeRowMenu();
+        addShift(person.id);
+      });
+      row.querySelector(".remove-person").addEventListener("click", () => {
+        closeRowMenu();
+        openDeleteEmployeeDialog(person.id);
+      });
       timeline.addEventListener("dblclick", (event) => addShiftAt(person.id, event));
 
       person.shifts.forEach((shift) => {
@@ -475,11 +545,20 @@ function renderCategoryRow(category, people) {
   return row;
 }
 
+function closeRowMenus(except = null) {
+  document.querySelectorAll(".row-menu.open").forEach((menu) => {
+    if (menu !== except) menu.classList.remove("open");
+  });
+}
+
 function renderShift(person, shift) {
   const block = document.createElement("div");
   const startLabel = document.createElement("div");
   const endLabel = document.createElement("div");
   const workLabel = document.createElement("div");
+  const actions = document.createElement("div");
+  const editButton = document.createElement("button");
+  const removeButton = document.createElement("button");
   const left = document.createElement("div");
   const right = document.createElement("div");
   const breakTotal = breakMinutes(shift);
@@ -504,6 +583,15 @@ function renderShift(person, shift) {
   workLabel.textContent = breakTotal
     ? `${formatDuration(breakTotal)}+${formatDuration(worked)}`
     : formatDuration(worked);
+  actions.className = "shift-actions";
+  editButton.className = "shift-action edit-shift";
+  editButton.type = "button";
+  editButton.textContent = "E";
+  editButton.title = "Editar jornada";
+  removeButton.className = "shift-action remove-shift";
+  removeButton.type = "button";
+  removeButton.textContent = "x";
+  removeButton.title = "Remover jornada";
   left.className = "handle left";
   right.className = "handle right";
 
@@ -514,16 +602,27 @@ function renderShift(person, shift) {
   block.addEventListener("pointerdown", (event) => startDrag(event, "move"));
   left.addEventListener("pointerdown", (event) => startDrag(event, "resize-left"));
   right.addEventListener("pointerdown", (event) => startDrag(event, "resize-right"));
+  editButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+  removeButton.addEventListener("pointerdown", (event) => event.stopPropagation());
+  editButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openShiftDialog(person.id, shift.start, shift.id);
+  });
+  removeButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openDeleteShiftDialog(person.id, shift.id);
+  });
   block.addEventListener("dblclick", (event) => {
     event.stopPropagation();
     if (event.shiftKey) {
-      removeShift(person.id, shift.id);
+      openDeleteShiftDialog(person.id, shift.id);
       return;
     }
-    toggleBreak(person.id, shift.id);
+    openShiftDialog(person.id, shift.start, shift.id);
   });
 
-  block.append(left, startLabel, workLabel, endLabel, right);
+  actions.append(editButton, removeButton);
+  block.append(left, startLabel, workLabel, endLabel, right, actions);
   return block;
 }
 
@@ -593,10 +692,224 @@ function renderStats() {
   const gaps = coverages.reduce((sum, coverage) => sum + countCriticalGaps(coverage), 0);
 
   const company = planner.settings.companyName ? `${planner.settings.companyName} - ` : "";
-  summary.textContent = `${company}${planner.employees.length} funcionario(s), ${groupedEmployees().length} categoria(s), ${formatDuration(plannedMinutes)} planejadas`;
+  summary.textContent = `${company}${planner.employees.length} funcionario(s), ${groupedEmployees().length} cargo(s), ${formatDuration(plannedMinutes)} planejadas`;
   totalHours.textContent = formatDuration(plannedMinutes);
   coverageNow.textContent = peak;
   gapCount.textContent = gaps;
+}
+
+function filteredDashboardPeople() {
+  const role = dashboardRoleFilter.value;
+  const employeeId = dashboardEmployeeFilter.value;
+  return planner.employees.filter((person) => {
+    if (role && personCategory(person) !== role) return false;
+    if (employeeId && person.id !== employeeId) return false;
+    return true;
+  });
+}
+
+function peopleWorkingMinutes(people) {
+  return people.reduce((sum, person) => {
+    return sum + person.shifts.reduce((personSum, shift) => personSum + workingMinutes(shift), 0);
+  }, 0);
+}
+
+function peopleBreakMinutes(people) {
+  return people.reduce((sum, person) => {
+    return sum + person.shifts.reduce((personSum, shift) => personSum + breakMinutes(shift), 0);
+  }, 0);
+}
+
+function coverageForPeople(people) {
+  const slots = [];
+  const range = timelineRange();
+  for (let minute = range.start; minute < range.end; minute += planner.step) {
+    const active = people.filter((person) => {
+      return person.shifts.some((shift) => shift.start <= minute && shift.end > minute && !isOnBreak(shift, minute));
+    }).length;
+    slots.push(active);
+  }
+  return slots;
+}
+
+function renderDashboardOptions() {
+  const selectedRole = dashboardRoleFilter.value;
+  const selectedEmployee = dashboardEmployeeFilter.value;
+  dashboardRoleFilter.innerHTML = "";
+  dashboardEmployeeFilter.innerHTML = "";
+
+  const allRoles = document.createElement("option");
+  allRoles.value = "";
+  allRoles.textContent = "Todos os cargos";
+  dashboardRoleFilter.appendChild(allRoles);
+
+  planner.categories.forEach((category) => {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    dashboardRoleFilter.appendChild(option);
+  });
+
+  dashboardRoleFilter.value = planner.categories.includes(selectedRole) ? selectedRole : "";
+
+  const allPeople = document.createElement("option");
+  allPeople.value = "";
+  allPeople.textContent = "Todos os funcionarios";
+  dashboardEmployeeFilter.appendChild(allPeople);
+
+  planner.employees
+    .filter((person) => !dashboardRoleFilter.value || personCategory(person) === dashboardRoleFilter.value)
+    .forEach((person) => {
+      const option = document.createElement("option");
+      option.value = person.id;
+      option.textContent = person.name;
+      dashboardEmployeeFilter.appendChild(option);
+    });
+
+  dashboardEmployeeFilter.value = planner.employees.some((person) => person.id === selectedEmployee)
+    ? selectedEmployee
+    : "";
+}
+
+function renderDashboardCards(metrics) {
+  dashboardCards.innerHTML = "";
+  [
+    ["Funcionarios", metrics.people],
+    ["Jornadas", metrics.shifts],
+    ["Horas trabalhadas", formatDuration(metrics.worked)],
+    ["Almoco total", formatDuration(metrics.breaks)],
+    ["Pico de cobertura", metrics.peak],
+    ["Lacunas", metrics.gaps],
+    ["Sem jornada", metrics.withoutShifts],
+    ["Media por pessoa", metrics.people ? formatDuration(metrics.worked / metrics.people) : "0h"]
+  ].forEach(([label, value]) => {
+    const card = document.createElement("div");
+    const strong = document.createElement("strong");
+    const span = document.createElement("span");
+    card.className = "dashboard-card";
+    strong.textContent = value;
+    span.textContent = label;
+    card.append(strong, span);
+    dashboardCards.appendChild(card);
+  });
+}
+
+function renderMetricBars(container, items) {
+  container.innerHTML = "";
+  const max = Math.max(1, ...items.map((item) => item.minutes));
+
+  if (!items.length) {
+    const empty = document.createElement("span");
+    empty.textContent = "Sem dados para este filtro.";
+    container.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item) => {
+    const row = document.createElement("div");
+    const name = document.createElement("span");
+    const track = document.createElement("div");
+    const fill = document.createElement("div");
+    const value = document.createElement("div");
+    row.className = "metric-bar";
+    track.className = "metric-track";
+    fill.className = "metric-fill";
+    value.className = "metric-value";
+    name.textContent = item.name;
+    fill.style.width = `${Math.max(2, (item.minutes / max) * 100)}%`;
+    fill.style.backgroundColor = item.color || "var(--brand)";
+    value.textContent = formatDuration(item.minutes);
+    track.appendChild(fill);
+    row.append(name, track, value);
+    container.appendChild(row);
+  });
+}
+
+function renderDashboardInsights(people, metrics, roleItems) {
+  dashboardInsights.innerHTML = "";
+  const insights = [];
+  const range = timelineRange();
+  const minimum = Number(planner.settings.minCoverage) || 1;
+
+  if (!people.length) {
+    insights.push("Nenhum funcionario encontrado com os filtros atuais.");
+  }
+
+  const withoutShifts = people.filter((person) => !person.shifts.length);
+  if (withoutShifts.length) {
+    insights.push(`${withoutShifts.length} funcionario(s) estao cadastrados sem jornada.`);
+  }
+
+  if (metrics.gaps > 0) {
+    insights.push(`Existem ${metrics.gaps} lacuna(s) abaixo da cobertura minima de ${minimum} pessoa(s).`);
+  } else if (people.length) {
+    insights.push("Nao ha lacunas de cobertura no filtro atual.");
+  }
+
+  if (metrics.peak > minimum + 1) {
+    insights.push(`O pico de cobertura chega a ${metrics.peak} pessoa(s), vale revisar possivel excesso em algum periodo.`);
+  }
+
+  if (metrics.breaks > 0) {
+    insights.push(`${formatDuration(metrics.breaks)} do planejamento esta reservado para almoco.`);
+  }
+
+  const longestRole = [...roleItems].sort((a, b) => b.minutes - a.minutes)[0];
+  if (longestRole?.minutes > 0) {
+    insights.push(`${longestRole.name} concentra ${formatDuration(longestRole.minutes)} trabalhadas no filtro atual.`);
+  }
+
+  if (range.duration < 8 * 60) {
+    insights.push("O horario de funcionamento configurado tem menos de 8h; confira se a janela da timeline esta correta.");
+  }
+
+  insights.forEach((text) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    dashboardInsights.appendChild(item);
+  });
+}
+
+function renderDashboard() {
+  renderDashboardOptions();
+  const people = filteredDashboardPeople();
+  const coverage = coverageForPeople(people);
+  const worked = peopleWorkingMinutes(people);
+  const breaks = peopleBreakMinutes(people);
+  const metrics = {
+    people: people.length,
+    shifts: people.reduce((sum, person) => sum + person.shifts.length, 0),
+    worked,
+    breaks,
+    peak: Math.max(0, ...coverage),
+    gaps: people.length ? countCriticalGaps(coverage) : 0,
+    withoutShifts: people.filter((person) => !person.shifts.length).length
+  };
+
+  const roleItems = groupedEmployees()
+    .map(([category, groupedPeople]) => {
+      const filteredPeople = groupedPeople.filter((person) => people.includes(person));
+      return { name: category, minutes: peopleWorkingMinutes(filteredPeople) };
+    })
+    .filter((item) => item.minutes > 0);
+
+  const employeeItems = people
+    .map((person) => ({ name: person.name, minutes: peopleWorkingMinutes([person]), color: person.color }))
+    .filter((item) => item.minutes > 0);
+
+  renderDashboardCards(metrics);
+  renderMetricBars(dashboardRoleBars, roleItems);
+  renderMetricBars(dashboardEmployeeBars, employeeItems);
+  renderDashboardInsights(people, metrics, roleItems);
+}
+
+function openDashboardDialog() {
+  renderDashboard();
+  dashboardDialog.showModal();
+}
+
+function closeDashboardDialog() {
+  dashboardDialog.close();
 }
 
 function renderCategories() {
@@ -616,7 +929,7 @@ function renderCategories() {
     label.textContent = category;
     remove.type = "button";
     remove.textContent = "x";
-    remove.title = used.has(category) ? "Categoria em uso" : "Remover categoria";
+    remove.title = used.has(category) ? "Cargo em uso" : "Remover cargo";
     remove.disabled = used.has(category);
     remove.addEventListener("click", () => removeCategory(category));
     chip.append(label, remove);
@@ -632,6 +945,7 @@ function render() {
   renderHourScale();
   renderRows();
   renderStats();
+  if (dashboardDialog.open) renderDashboard();
   stepButtons.forEach((button) => {
     button.classList.toggle("active", Number(button.dataset.step) === planner.step);
   });
@@ -646,7 +960,6 @@ function resetEmployeeForm() {
   emailInput.value = "";
   employeeCodeInput.value = "";
   notesInput.value = "";
-  initialDurationInput.value = durationMinutesToHours(settingsDurationMinutes());
   employeeDialogTitle.textContent = "Novo funcionario";
   saveEmployeeBtn.textContent = "Salvar funcionario";
 }
@@ -682,7 +995,6 @@ function saveSettingsForm() {
   });
   save();
   settingsDialog.close();
-  shiftDurationInput.value = durationMinutesToHours(settingsDurationMinutes());
   render();
 }
 
@@ -699,10 +1011,6 @@ function openEmployeeDialog(employeeId = null) {
     emailInput.value = person.email || "";
     employeeCodeInput.value = person.code || "";
     notesInput.value = person.notes || "";
-    const firstShift = person.shifts[0];
-    initialDurationInput.value = firstShift
-      ? durationMinutesToHours(firstShift.end - firstShift.start)
-      : durationMinutesToHours(DEFAULT_SHIFT_DURATION);
     employeeDialogTitle.textContent = "Editar funcionario";
   }
   employeeDialog.showModal();
@@ -738,16 +1046,9 @@ function saveEmployeeForm() {
       person.email = details.email;
       person.code = details.code;
       person.notes = details.notes;
-      const duration = initialDurationToMinutes();
-      if (person.shifts[0]) {
-        person.shifts[0].end = person.shifts[0].start + duration;
-        clampShift(person.shifts[0]);
-      } else {
-        person.shifts.push(makeShift(timelineRange().start, duration));
-      }
     }
   } else {
-    planner.employees.push(employee(name, category, color, [makeShift(timelineRange().start, initialDurationToMinutes())], details));
+    planner.employees.push(employee(name, category, color, [], details));
   }
 
   save();
@@ -777,6 +1078,109 @@ function closeCategoryDialog() {
   newCategoryInput.value = "";
 }
 
+function renderShiftEmployeeOptions(selectedEmployeeId = "") {
+  shiftEmployeeInput.innerHTML = "";
+
+  if (!planner.employees.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Cadastre um funcionario primeiro";
+    shiftEmployeeInput.appendChild(option);
+    return;
+  }
+
+  planner.employees.forEach((person) => {
+    const option = document.createElement("option");
+    option.value = person.id;
+    option.textContent = `${person.name} - ${personCategory(person)}`;
+    shiftEmployeeInput.appendChild(option);
+  });
+
+  shiftEmployeeInput.value = selectedEmployeeId || planner.employees[0].id;
+}
+
+function openShiftDialog(employeeId = "", start = timelineRange().start, shiftId = null) {
+  renderShiftEmployeeOptions(employeeId);
+  const range = timelineRange();
+  const { person, shift } = shiftId ? findShift(employeeId, shiftId) : { person: null, shift: null };
+  editingShift = shift ? { employeeId: person.id, shiftId: shift.id } : null;
+  const safeStart = shift
+    ? shift.start
+    : Math.max(range.start, Math.min(range.end - planner.step, start));
+  const duration = shift
+    ? shift.end - shift.start
+    : Math.min(settingsDurationMinutes(), Math.max(planner.step, range.end - safeStart));
+  const firstBreak = shift?.breaks?.[0];
+  shiftDialogTitle.textContent = shift ? "Editar jornada" : "Nova jornada";
+  saveShiftBtn.textContent = shift ? "Salvar alteracoes" : "Salvar jornada";
+  shiftEmployeeInput.disabled = Boolean(shift);
+  shiftStartInput.value = minutesToTime(safeStart);
+  shiftHoursInput.value = durationMinutesToHours(duration);
+  shiftHasBreakInput.checked = Boolean(firstBreak) || (!shift && shiftNeedsBreak(duration));
+  breakDurationInput.value = durationMinutesToHours(firstBreak ? firstBreak.end - firstBreak.start : DEFAULT_BREAK_DURATION);
+  breakStartInput.value = minutesToTime(firstBreak
+    ? firstBreak.start
+    : safeStart + Math.max(planner.step, Math.round((duration - DEFAULT_BREAK_DURATION) / 2 / planner.step) * planner.step));
+  updateBreakFields();
+  shiftDialog.showModal();
+  if (planner.employees.length) shiftEmployeeInput.focus();
+}
+
+function closeShiftDialog() {
+  editingShift = null;
+  shiftEmployeeInput.disabled = false;
+  shiftDialog.close();
+}
+
+function updateBreakFields() {
+  breakStartInput.disabled = !shiftHasBreakInput.checked;
+  breakDurationInput.disabled = !shiftHasBreakInput.checked;
+}
+
+function updateBreakSuggestion() {
+  if (editingShift) {
+    updateBreakFields();
+    return;
+  }
+  const duration = parseDurationInput(shiftHoursInput, settingsDurationMinutes());
+  shiftHasBreakInput.checked = shiftNeedsBreak(duration);
+  updateBreakFields();
+}
+
+function saveShiftForm() {
+  const currentEmployeeId = editingShift?.employeeId || shiftEmployeeInput.value;
+  const person = planner.employees.find((item) => item.id === currentEmployeeId);
+  if (!person) return;
+
+  const start = timeToMinutes(shiftStartInput.value);
+  const duration = parseDurationInput(shiftHoursInput, settingsDurationMinutes());
+  const shift = makeShift(start, duration);
+  shift.breaks = [];
+
+  if (shiftHasBreakInput.checked && shift.end - shift.start >= planner.step * 2) {
+    const breakDuration = parseDurationInput(breakDurationInput, DEFAULT_BREAK_DURATION);
+    const breakStart = timeToMinutes(breakStartInput.value);
+    shift.breaks.push(makeBreak(breakStart, breakDuration));
+    clampBreak(shift, shift.breaks[0]);
+  }
+
+  clampShift(shift);
+  if (editingShift) {
+    const index = person.shifts.findIndex((item) => item.id === editingShift.shiftId);
+    if (index >= 0) {
+      shift.id = editingShift.shiftId;
+      person.shifts[index] = shift;
+    }
+  } else {
+    person.shifts.push(shift);
+  }
+  save();
+  editingShift = null;
+  shiftEmployeeInput.disabled = false;
+  shiftDialog.close();
+  render();
+}
+
 function removeCategory(category) {
   if (usedCategories().has(category)) return;
   planner.categories = planner.categories.filter((item) => item !== category);
@@ -789,9 +1193,55 @@ function editEmployee(employeeId) {
   openEmployeeDialog(employeeId);
 }
 
+function openDeleteEmployeeDialog(employeeId) {
+  const person = planner.employees.find((item) => item.id === employeeId);
+  if (!person) return;
+  pendingDeleteEmployeeId = employeeId;
+  deleteEmployeeMessage.textContent = `Remover a linha de ${person.name}? As jornadas deste funcionario tambem serao apagadas.`;
+  deleteEmployeeDialog.showModal();
+}
+
+function closeDeleteEmployeeDialog() {
+  pendingDeleteEmployeeId = null;
+  deleteEmployeeDialog.close();
+}
+
 function removeEmployee(employeeId) {
   planner.employees = planner.employees.filter((person) => person.id !== employeeId);
   if (editingEmployeeId === employeeId) resetEmployeeForm();
+  if (pendingDeleteEmployeeId === employeeId) pendingDeleteEmployeeId = null;
+  save();
+  render();
+}
+
+function confirmDeleteEmployee() {
+  if (!pendingDeleteEmployeeId) return;
+  const employeeId = pendingDeleteEmployeeId;
+  deleteEmployeeDialog.close();
+  removeEmployee(employeeId);
+}
+
+function employeeNeighborIndex(employeeId, direction) {
+  const index = planner.employees.findIndex((person) => person.id === employeeId);
+  if (index < 0) return -1;
+  const category = personCategory(planner.employees[index]);
+
+  for (let nextIndex = index + direction; nextIndex >= 0 && nextIndex < planner.employees.length; nextIndex += direction) {
+    if (personCategory(planner.employees[nextIndex]) === category) return nextIndex;
+  }
+
+  return -1;
+}
+
+function canMoveEmployee(employeeId, direction) {
+  return employeeNeighborIndex(employeeId, direction) >= 0;
+}
+
+function moveEmployee(employeeId, direction) {
+  const index = planner.employees.findIndex((person) => person.id === employeeId);
+  const nextIndex = employeeNeighborIndex(employeeId, direction);
+  if (index < 0 || nextIndex < 0) return;
+  [planner.employees[index], planner.employees[nextIndex]] = [planner.employees[nextIndex], planner.employees[index]];
   save();
   render();
 }
@@ -812,11 +1262,7 @@ function findBreak(shiftId, breakId) {
 }
 
 function addShift(employeeId) {
-  const person = planner.employees.find((item) => item.id === employeeId);
-  if (!person) return;
-  person.shifts.push(makeShift());
-  save();
-  render();
+  openShiftDialog(employeeId);
 }
 
 function addShiftAt(employeeId, event) {
@@ -825,9 +1271,7 @@ function addShiftAt(employeeId, event) {
   const rect = event.currentTarget.getBoundingClientRect();
   const range = timelineRange();
   const start = Math.max(range.start, Math.min(range.end - planner.step, pxToMinutes(event.clientX - rect.left)));
-  person.shifts.push(makeShift(start));
-  save();
-  render();
+  openShiftDialog(employeeId, start);
 }
 
 function removeShift(employeeId, shiftId) {
@@ -836,6 +1280,27 @@ function removeShift(employeeId, shiftId) {
   person.shifts = person.shifts.filter((shift) => shift.id !== shiftId);
   save();
   render();
+}
+
+function openDeleteShiftDialog(employeeId, shiftId) {
+  const { person, shift } = findShift(employeeId, shiftId);
+  if (!person || !shift) return;
+  pendingDeleteShift = { employeeId, shiftId };
+  deleteShiftMessage.textContent = `Remover a jornada de ${person.name} das ${minutesToTime(shift.start)} ate ${minutesToTime(shift.end)}?`;
+  deleteShiftDialog.showModal();
+}
+
+function closeDeleteShiftDialog() {
+  pendingDeleteShift = null;
+  deleteShiftDialog.close();
+}
+
+function confirmDeleteShift() {
+  if (!pendingDeleteShift) return;
+  const { employeeId, shiftId } = pendingDeleteShift;
+  pendingDeleteShift = null;
+  deleteShiftDialog.close();
+  removeShift(employeeId, shiftId);
 }
 
 function toggleBreak(employeeId, shiftId) {
@@ -980,6 +1445,8 @@ function clearPlanner() {
 }
 
 openEmployeeModalBtn.addEventListener("click", () => openEmployeeDialog());
+openShiftModalBtn.addEventListener("click", () => openShiftDialog());
+openDashboardBtn.addEventListener("click", openDashboardDialog);
 openCategoryModalBtn.addEventListener("click", openCategoryDialog);
 openSettingsBtn.addEventListener("click", openSettingsDialog);
 employeeForm.addEventListener("submit", (event) => {
@@ -1000,6 +1467,25 @@ categoryForm.addEventListener("submit", (event) => {
 });
 closeCategoryDialogBtn.addEventListener("click", closeCategoryDialog);
 cancelCategoryBtn.addEventListener("click", closeCategoryDialog);
+shiftForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveShiftForm();
+});
+closeShiftDialogBtn.addEventListener("click", closeShiftDialog);
+cancelShiftBtn.addEventListener("click", closeShiftDialog);
+shiftHasBreakInput.addEventListener("change", updateBreakFields);
+shiftHoursInput.addEventListener("change", updateBreakSuggestion);
+shiftHoursInput.addEventListener("input", updateBreakSuggestion);
+closeDashboardDialogBtn.addEventListener("click", closeDashboardDialog);
+cancelDashboardBtn.addEventListener("click", closeDashboardDialog);
+dashboardRoleFilter.addEventListener("change", renderDashboard);
+dashboardEmployeeFilter.addEventListener("change", renderDashboard);
+closeDeleteEmployeeDialogBtn.addEventListener("click", closeDeleteEmployeeDialog);
+cancelDeleteEmployeeBtn.addEventListener("click", closeDeleteEmployeeDialog);
+confirmDeleteEmployeeBtn.addEventListener("click", confirmDeleteEmployee);
+closeDeleteShiftDialogBtn.addEventListener("click", closeDeleteShiftDialog);
+cancelDeleteShiftBtn.addEventListener("click", closeDeleteShiftDialog);
+confirmDeleteShiftBtn.addEventListener("click", confirmDeleteShift);
 newCategoryInput.addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   event.preventDefault();
@@ -1007,6 +1493,7 @@ newCategoryInput.addEventListener("keydown", (event) => {
 });
 exportBtn.addEventListener("click", exportPlanner);
 clearBtn.addEventListener("click", clearPlanner);
+document.addEventListener("click", () => closeRowMenus());
 criticalStart.addEventListener("change", () => {
   planner.settings.businessStart = criticalStart.value;
   save();
@@ -1031,7 +1518,6 @@ stepButtons.forEach((button) => {
 
 storageGet((saved) => {
   planner = normalizePlanner(saved);
-  shiftDurationInput.value = durationMinutesToHours(settingsDurationMinutes());
   resetEmployeeForm();
   render();
 });

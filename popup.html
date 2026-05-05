@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Planejador Visual de Turnos</title>
-    <link rel="stylesheet" href="popup.css?v=20260504-16">
+    <link rel="stylesheet" href="popup.css?v=20260504-23">
   </head>
   <body>
     <main class="app">
@@ -15,7 +15,9 @@
         </div>
         <div class="top-actions">
           <button id="openEmployeeModalBtn" class="primary" type="button" title="Cadastrar funcionario">Novo funcionario</button>
-          <button id="openCategoryModalBtn" type="button" title="Gerenciar categorias">Categorias</button>
+          <button id="openShiftModalBtn" type="button" title="Cadastrar jornada">Nova jornada</button>
+          <button id="openDashboardBtn" type="button" title="Ver metricas e insights">Dashboard</button>
+          <button id="openCategoryModalBtn" type="button" title="Gerenciar cargos">Cargos</button>
           <button id="openSettingsBtn" type="button" title="Configuracoes da empresa">Configuracoes</button>
           <button id="exportBtn" type="button" title="Exportar escala">Exportar</button>
           <button id="clearBtn" class="ghost danger" type="button" title="Limpar escala">Limpar</button>
@@ -30,10 +32,6 @@
           <button class="stepBtn" data-step="30" type="button">30m</button>
           <button class="stepBtn" data-step="60" type="button">60m</button>
         </div>
-        <label class="shift-setting">
-          <span>Jornada</span>
-          <input id="shiftDurationInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
-        </label>
         <label class="critical">
           <span>Funcionamento</span>
           <input id="criticalStart" type="time" value="08:00">
@@ -44,11 +42,11 @@
       <section class="stats" aria-label="Resumo">
         <div>
           <strong id="coverageNow">0</strong>
-          <span>pico por categoria</span>
+          <span>pico por cargo</span>
         </div>
         <div>
           <strong id="gapCount">0</strong>
-          <span>lacuna(s) por categoria</span>
+          <span>lacuna(s) por cargo</span>
         </div>
         <div>
           <strong id="totalHours">0h</strong>
@@ -70,7 +68,7 @@
         <header class="dialog-head">
           <div>
             <h2 id="employeeDialogTitle">Novo funcionario</h2>
-            <p>Cadastre os dados da pessoa e a jornada inicial da escala.</p>
+            <p>Cadastre os dados da pessoa. As jornadas ficam em um cadastro separado.</p>
           </div>
           <button id="closeEmployeeDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
         </header>
@@ -81,7 +79,7 @@
             <input id="nameInput" type="text" placeholder="Funcionario" autocomplete="name">
           </label>
           <label>
-            <span>Categoria</span>
+            <span>Cargo</span>
             <input id="categoryInput" type="text" list="categoryOptions" placeholder="Recepcao">
           </label>
           <label>
@@ -100,10 +98,6 @@
             <span>Matricula</span>
             <input id="employeeCodeInput" type="text" placeholder="ID interno">
           </label>
-          <label>
-            <span>Jornada inicial</span>
-            <input id="initialDurationInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
-          </label>
           <label class="span-2">
             <span>Observacoes</span>
             <textarea id="notesInput" rows="3" placeholder="Preferencias, restricoes ou detalhes importantes"></textarea>
@@ -121,26 +115,104 @@
       <form id="categoryForm" method="dialog">
         <header class="dialog-head">
           <div>
-            <h2>Categorias</h2>
+            <h2>Cargos</h2>
             <p>Cadastre cargos ou grupos de cobertura que nao se substituem.</p>
           </div>
           <button id="closeCategoryDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
         </header>
 
-        <section class="category-form" aria-label="Cadastro de categorias">
+        <section class="category-form" aria-label="Cadastro de cargos">
           <label>
-            <span>Nova categoria</span>
+            <span>Novo cargo</span>
             <input id="newCategoryInput" type="text" placeholder="Ex.: Professores">
           </label>
-          <button id="addCategoryBtn" class="primary" type="submit">Criar categoria</button>
+          <button id="addCategoryBtn" class="primary" type="submit">Criar cargo</button>
         </section>
 
-        <section class="category-list" aria-label="Categorias cadastradas">
+        <section class="category-list" aria-label="Cargos cadastrados">
           <div id="categoryChips" class="category-chips"></div>
         </section>
 
         <footer class="dialog-actions">
           <button id="cancelCategoryBtn" class="ghost" type="button">Fechar</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="shiftDialog" class="shift-dialog">
+      <form id="shiftForm" method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2 id="shiftDialogTitle">Nova jornada</h2>
+            <p>Escolha o funcionario, a duracao do turno e o horario de almoco.</p>
+          </div>
+          <button id="closeShiftDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <section class="form-grid" aria-label="Cadastro de jornada">
+          <label class="span-2">
+            <span>Funcionario</span>
+            <select id="shiftEmployeeInput"></select>
+          </label>
+          <label>
+            <span>Inicio do turno</span>
+            <input id="shiftStartInput" type="time" value="08:00">
+          </label>
+          <label>
+            <span>Horas de jornada</span>
+            <input id="shiftHoursInput" type="number" min="0.25" max="24" step="0.25" value="8" inputmode="decimal">
+          </label>
+          <label class="check-field">
+            <input id="shiftHasBreakInput" type="checkbox">
+            <span>Incluir almoco</span>
+          </label>
+          <label>
+            <span>Inicio do almoco</span>
+            <input id="breakStartInput" type="time" value="12:00">
+          </label>
+          <label>
+            <span>Tempo de almoco</span>
+            <input id="breakDurationInput" type="number" min="0.25" max="4" step="0.25" value="1" inputmode="decimal">
+          </label>
+        </section>
+
+        <footer class="dialog-actions">
+          <button id="cancelShiftBtn" class="ghost" type="button">Cancelar</button>
+          <button id="saveShiftBtn" class="primary" type="submit">Salvar jornada</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="deleteEmployeeDialog" class="confirm-dialog">
+      <form method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2>Remover funcionario</h2>
+            <p id="deleteEmployeeMessage">Confirme a remocao desta linha da escala.</p>
+          </div>
+          <button id="closeDeleteEmployeeDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <footer class="dialog-actions">
+          <button id="cancelDeleteEmployeeBtn" class="ghost" type="button">Cancelar</button>
+          <button id="confirmDeleteEmployeeBtn" class="primary danger-action" type="button">Remover linha</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="deleteShiftDialog" class="confirm-dialog">
+      <form method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2>Remover jornada</h2>
+            <p id="deleteShiftMessage">Confirme a remocao desta jornada.</p>
+          </div>
+          <button id="closeDeleteShiftDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <footer class="dialog-actions">
+          <button id="cancelDeleteShiftBtn" class="ghost" type="button">Cancelar</button>
+          <button id="confirmDeleteShiftBtn" class="primary danger-action" type="button">Remover jornada</button>
         </footer>
       </form>
     </dialog>
@@ -189,6 +261,51 @@
       </form>
     </dialog>
 
+    <dialog id="dashboardDialog" class="dashboard-dialog">
+      <form method="dialog">
+        <header class="dialog-head">
+          <div>
+            <h2>Dashboard</h2>
+            <p>Metricas, filtros e insights da escala planejada.</p>
+          </div>
+          <button id="closeDashboardDialogBtn" class="icon-btn" type="button" title="Fechar">x</button>
+        </header>
+
+        <section class="dashboard-filters" aria-label="Filtros do dashboard">
+          <label>
+            <span>Cargo</span>
+            <select id="dashboardRoleFilter"></select>
+          </label>
+          <label>
+            <span>Funcionario</span>
+            <select id="dashboardEmployeeFilter"></select>
+          </label>
+        </section>
+
+        <section id="dashboardCards" class="dashboard-cards" aria-label="Metricas principais"></section>
+
+        <section class="dashboard-columns" aria-label="Analises da escala">
+          <div>
+            <h3>Horas por cargo</h3>
+            <div id="dashboardRoleBars" class="metric-bars"></div>
+          </div>
+          <div>
+            <h3>Horas por funcionario</h3>
+            <div id="dashboardEmployeeBars" class="metric-bars"></div>
+          </div>
+        </section>
+
+        <section class="insight-panel" aria-label="Insights">
+          <h3>Insights</h3>
+          <ul id="dashboardInsights"></ul>
+        </section>
+
+        <footer class="dialog-actions">
+          <button id="cancelDashboardBtn" class="ghost" type="button">Fechar</button>
+        </footer>
+      </form>
+    </dialog>
+
     <template id="employeeTemplate">
       <article class="employee-row">
         <aside class="employee-meta">
@@ -197,14 +314,21 @@
             <strong></strong>
             <span></span>
           </div>
-          <button class="mini edit-person" type="button" title="Editar linha">Editar</button>
-          <button class="mini add-shift" type="button" title="Adicionar turno">+</button>
-          <button class="mini remove-person" type="button" title="Remover funcionario">x</button>
+          <div class="row-menu">
+            <button class="mini row-menu-toggle" type="button" title="Opcoes da linha">...</button>
+            <div class="row-menu-panel">
+              <button class="edit-person" type="button">Editar funcionario</button>
+              <button class="move-person-up" type="button">Subir linha</button>
+              <button class="move-person-down" type="button">Descer linha</button>
+              <button class="add-shift" type="button">Nova jornada</button>
+              <button class="remove-person danger-menu" type="button">Remover linha</button>
+            </div>
+          </div>
         </aside>
         <div class="timeline"></div>
       </article>
     </template>
 
-    <script src="popup.js?v=20260504-16"></script>
+    <script src="popup.js?v=20260504-23"></script>
   </body>
 </html>
